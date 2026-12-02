@@ -39,3 +39,18 @@ def test_find_zombies_with_mocked_psutil():
 def test_missing_psutil():
     with patch("purge.core.zombies.psutil", None):
         assert find_zombies(target_port=3000) == []
+
+
+def test_find_zombies_target_port_zero_does_not_scan_dev_ports():
+    mock_conn = MagicMock()
+    mock_conn.status = "LISTEN"
+    mock_conn.laddr.port = 3000
+    mock_conn.pid = 9999
+
+    with patch("purge.core.zombies.psutil") as mock_ps:
+        mock_ps.CONN_LISTEN = "LISTEN"
+        mock_ps.net_connections.return_value = [mock_conn]
+
+        zombies = find_zombies(target_port=0)
+        assert zombies == []
+        mock_ps.process_iter.assert_not_called()

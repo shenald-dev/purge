@@ -159,16 +159,13 @@ def clean(
                 "min_size": min_size,
                 "min_stale_days": min_stale_days,
             },
-            dry_run=not confirm,
+            dry_run=False,
             to_vault=(mode == "vault"),
             to_trash=(mode == "trash"),
             skip_uncommitted=skip_uncommitted,
             auto_min_score=auto_min_score,
         )
-        payload = result.to_dict()
-        if not confirm:
-            payload["note"] = "Dry-run only: nothing was deleted."
-        return _ok(payload)
+        return _ok(result.to_dict())
     except Exception as exc:
         return _err(f"Clean failed: {exc}")
 
@@ -189,10 +186,6 @@ def kill_zombies(
 
     engine = _engine()
     try:
-        if not confirm:
-            zombies = engine.find_zombies(target_port=port)
-            return _ok({"dry_run": True, "zombies": [z.to_dict() for z in zombies]})
-
         zombies = engine.find_zombies(target_port=port)
         slain = 0
         for z in zombies:
@@ -250,21 +243,6 @@ def vault_restore(
         return guard
 
     try:
-        if not confirm:
-            session = _engine().vault_get_session(vault_id)
-            if not session:
-                return _err(f"Vault session '{vault_id}' not found")
-            items = (
-                [session.items[item_index - 1]]
-                if item_index is not None and 1 <= item_index <= len(session.items)
-                else session.items
-            )
-            return _ok({
-                "dry_run": True,
-                "would_restore": len(items),
-                "total_bytes": sum(i.size_bytes for i in items),
-            })
-
         count, byte_count, errors = _engine().vault_restore(vault_id, item_index=item_index)
         return _ok({"restored": count, "restored_bytes": byte_count, "errors": errors})
     except Exception as exc:

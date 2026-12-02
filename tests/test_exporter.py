@@ -66,3 +66,15 @@ def test_save_export(tmp_path):
     save_export(report, out_csv)
     assert out_csv.exists()
     assert "category,path" in out_csv.read_text(encoding="utf-8")
+
+
+def test_save_export_case_insensitive_format(tmp_path):
+    report = _create_sample_report()
+
+    out_csv = tmp_path / "report.txt"
+    save_export(report, out_csv, export_format="CSV")
+    assert "category,path" in out_csv.read_text(encoding="utf-8")
+
+    out_md = tmp_path / "audit.txt"
+    save_export(report, out_md, export_format="MARKDOWN")
+    assert "# Purge Developer Bloat Audit Report" in out_md.read_text(encoding="utf-8")

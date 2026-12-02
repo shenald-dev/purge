@@ -91,3 +91,44 @@ class TestVersionBump:
         result = runner.invoke(app, ["--version"])
         assert result.exit_code == 0
         assert "3.0.0" in result.output
+
+
+class TestCliFlagAndCallbackFixes:
+    def test_no_args_invokes_default_scan(self, workspace: Path, monkeypatch):
+        monkeypatch.chdir(workspace)
+        result = runner.invoke(app, [])
+        assert result.exit_code == 0
+        assert "Reclaimable Bloat Targets" in result.output
+
+    def test_scan_no_git_aware_honored(self, workspace: Path):
+        import json
+        import subprocess
+
+        subprocess.run(["git", "init", "-q"], cwd=str(workspace), check=True)
+        result = runner.invoke(
+            app, ["scan", str(workspace), "--no-git-aware", "--no-zombies", "--json"]
+        )
+        assert result.exit_code == 0
+        data = json.loads(result.output)
+        assert data["total_artifacts"] >= 1
+        assert all(a["is_git_repo"] is False for a in data["artifacts"])
+
+    def test_clean_auto_min_score_zero_honored(self, workspace: Path):
+        import json
+
+        result = runner.invoke(
+            app,
+            ["clean", str(workspace), "--auto", "--min-score", "0", "--dry-run", "--json"],
+        )
+        assert result.exit_code == 0
+        data = json.loads(result.output)
+        assert data["deleted_artifacts_count"] >= 1
+
+    def test_vault_restore_missing_json(self, tmp_path: Path, monkeypatch):
+        import json
+
+        monkeypatch.setattr("purge.core.vault.DEFAULT_VAULT_ROOT", tmp_path / "vault")
+        result = runner.invoke(app, ["vault", "restore", "nonexistent", "--json"])
+        assert result.exit_code == 1
+        data = json.loads(result.output)
+        assert "not found" in data["error"]

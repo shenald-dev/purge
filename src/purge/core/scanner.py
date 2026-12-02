@@ -5,7 +5,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple, Union
 
 from purge.core.git_helper import inspect_git_project
 from purge.core.models import Artifact, PurgeReport
@@ -102,7 +102,8 @@ class DiskScanner:
         self.ignore_paths = [p.replace("\\", "/").rstrip("/") for p in (ignore_paths or [])]
         self.progress_callback = progress_callback
 
-    def _is_ignored(self, str_p: str) -> bool:
+    def _is_ignored(self, path_or_str: Union[str, Path]) -> bool:
+        str_p = str(path_or_str).replace("\\", "/").rstrip("/")
         for ign in self.ignore_paths:
             if ign in str_p:
                 return True

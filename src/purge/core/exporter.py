@@ -132,7 +132,7 @@ def save_export(
     export_format: Optional[str] = None,
 ) -> Path:
     """Save report to destination file inferring format from extension if omitted."""
-    fmt = (export_format or destination.suffix.lstrip(".").lower()).strip()
+    fmt = (export_format or destination.suffix.lstrip(".")).strip().lower()
     if fmt in ("md", "markdown"):
         content = export_to_markdown(report)
     elif fmt == "csv":

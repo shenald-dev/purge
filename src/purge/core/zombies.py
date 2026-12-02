@@ -110,7 +110,7 @@ def find_zombies(target_port: Optional[int] = None) -> List[ZombieProcess]:
         for conn in connections:
             if conn.status == psutil.CONN_LISTEN and conn.laddr:
                 port = conn.laddr.port
-                if (target_port and port == target_port) or (not target_port and port in DEV_PORTS):
+                if (target_port is not None and port == target_port) or (target_port is None and port in DEV_PORTS):
                     if conn.pid and conn.pid != current_pid and conn.pid not in seen_pids:
                         try:
                             proc = psutil.Process(conn.pid)
@@ -124,7 +124,7 @@ def find_zombies(target_port: Optional[int] = None) -> List[ZombieProcess]:
         pass
 
     # 2. Check running processes matching dev keywords if no specific port requested
-    if not target_port:
+    if target_port is None:
         for proc in psutil.process_iter(["pid", "name", "cmdline", "cwd", "create_time"]):
             try:
                 pid = proc.info["pid"]

@@ -67,15 +67,36 @@ class QuarantineVault:
     def __init__(self, vault_root: Optional[Path] = None):
         self.vault_root = vault_root or DEFAULT_VAULT_ROOT
 
+    def _resolve_session_dir(self, vault_id: str) -> Optional[Path]:
+        """Resolve a session directory and verify it stays directly under vault_root."""
+        if not vault_id or Path(vault_id).name != vault_id or vault_id in (".", ".."):
+            return None
+        try:
+            vault_root_resolved = self.vault_root.resolve()
+            session_dir = (self.vault_root / vault_id).resolve()
+            if session_dir.parent != vault_root_resolved:
+                return None
+            return session_dir
+        except (OSError, ValueError, RuntimeError):
+            return None
+
     def _ensure_vault_dir(self, session_id: str) -> Path:
-        session_dir = self.vault_root / session_id
+        session_dir = self._resolve_session_dir(session_id)
+        if session_dir is None:
+            raise ValueError(f"Invalid vault session ID: {session_id!r}")
         session_dir.mkdir(parents=True, exist_ok=True)
         return session_dir
 
     def create_session(self) -> str:
-        """Create a new quarantine session ID."""
+        """Create a new unique quarantine session ID."""
         ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-        return f"vault_{ts}"
+        base_id = f"vault_{ts}"
+        session_id = base_id
+        counter = 2
+        while (self.vault_root / session_id).exists():
+            session_id = f"{base_id}_{counter}"
+            counter += 1
+        return session_id
 
     def quarantine(
         self, path: Path, session_id: str, size_bytes: int = 0
@@ -140,7 +161,9 @@ class QuarantineVault:
 
     def get_session(self, vault_id: str) -> Optional[VaultSession]:
         """Retrieve a specific vault session by ID."""
-        session_dir = self.vault_root / vault_id
+        session_dir = self._resolve_session_dir(vault_id)
+        if session_dir is None:
+            return None
         manifest_file = session_dir / "manifest.json"
         if not manifest_file.is_file():
             return None
@@ -173,11 +196,15 @@ class QuarantineVault:
         if not session:
             return 0, 0, [f"Vault session '{vault_id}' not found"]
 
-        items_to_restore = (
-            [session.items[item_index - 1]]
-            if item_index is not None and 1 <= item_index <= len(session.items)
-            else session.items
-        )
+        if item_index is not None:
+            if not (1 <= item_index <= len(session.items)):
+                return 0, 0, [
+                    f"Invalid item index {item_index} for vault session '{vault_id}' "
+                    f"(valid range: 1-{len(session.items)})"
+                ]
+            items_to_restore = [session.items[item_index - 1]]
+        else:
+            items_to_restore = session.items
 
         restored_count = 0
         restored_bytes = 0
@@ -300,7 +327,9 @@ class QuarantineVault:
                 except Exception:
                     pass
 
-            session_dir = self.vault_root / session.vault_id
+            session_dir = self._resolve_session_dir(session.vault_id)
+            if session_dir is None:
+                continue
             try:
                 shutil.rmtree(str(session_dir))
                 deleted_count += 1

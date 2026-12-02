@@ -8,12 +8,16 @@ Usage: python bench_purge.py [--label before|after] [--reps N] [--out results.js
 import argparse
 import json
 import random
-import resource
 import statistics
 import sys
 import tempfile
 import time
 from pathlib import Path
+
+try:
+    import resource
+except ImportError:  # Windows does not ship the POSIX resource module
+    resource = None  # type: ignore[assignment]
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "src"))
@@ -49,7 +53,14 @@ def build_workspace(root: Path, projects: int = 30, files_per_artifact: int = 30
 
 
 def peak_rss_kb() -> int:
-    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    if resource is not None:
+        return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    try:
+        import psutil
+
+        return psutil.Process().memory_info().rss // 1024
+    except Exception:
+        return 0
 
 
 def run_scan_benchmark(root: Path, reps: int) -> dict:

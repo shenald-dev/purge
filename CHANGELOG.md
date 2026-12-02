@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **[CLI] Bare invocation, `--no-git-aware`, and `--min-score 0` fixes**: Fixed `purge` with no subcommand crashing with `AttributeError` on Typer `OptionInfo` defaults by routing through a shared `_execute_scan` helper; fixed `--no-git-aware` being ignored when `config.git_aware` is `True`; fixed `purge clean --auto --min-score 0` falling back to `65.0`; emitted structured JSON error for `purge vault restore --json` on missing sessions.
+- **[Scanner] Global cache ignore-path crash**: Normalized `Path` inputs to forward-slash strings in `DiskScanner._is_ignored` so `scan_global_caches()` no longer raises `TypeError` when `ignore_paths` is configured.
+- **[Vault] Restore index bounds, session ID uniqueness, and path traversal guard**: `QuarantineVault.restore_session` now rejects out-of-range `item_index` values instead of restoring all items; `create_session` avoids same-second ID collisions; session lookup and pruning validate `vault_id` stays directly inside `vault_root`.
+- **[Exporter & Zombies & Scripts] Edge-case & cross-platform fixes**: `save_export` now handles uppercase `export_format` names (`"CSV"`, `"MARKDOWN"`); `find_zombies(target_port=0)` no longer falls back to scanning all `DEV_PORTS`; `scripts/bench_purge.py` falls back cleanly on Windows where `resource` is unavailable; removed unreachable `if not confirm:` dead branches in `purge.mcp_server`.
 - **[Cross-Platform] Windows system path & symlink resilience**: Normalized POSIX system path matching in `is_protected_path` to prevent Windows drive mismatches, and guarded symlink loop traversal tests against WinError 1314 privilege errors.
 - **[CLI & Tests] Validation & optional extra isolation**: Transport flag in `purge mcp` is now validated before loading optional MCP dependencies; mocked `send2trash` in security tests to run deterministically on lean environments.
 

@@ -100,6 +100,36 @@ class TestVaultPathTraversalHardening:
         # the attacker-controlled payload was NOT moved out of the vault
         assert (other_dir / "payload.txt").exists()
 
+    def test_restore_rejects_out_of_range_item_index(self, vault, tmp_path):
+        target_a = tmp_path / "projects" / "a" / "node_modules"
+        items = [VaultItem(
+            item_id="item_1",
+            original_path=str(target_a),
+            vault_path=str(vault.vault_root / "s1" / "item_1"),
+            size_bytes=10,
+            is_dir=True,
+        )]
+        _make_session(vault.vault_root, "s1", items)
+
+        for bad_index in (0, -1, 2, 99):
+            count, restored_bytes, errors = vault.restore_session("s1", item_index=bad_index)
+            assert count == 0
+            assert restored_bytes == 0
+            assert any("invalid item index" in e.lower() for e in errors)
+            assert not target_a.exists()
+
+    def test_vault_rejects_path_traversal_session_id(self, vault, tmp_path):
+        assert vault.get_session("../escape") is None
+        count, _, errors = vault.restore_session("../escape")
+        assert count == 0
+        assert any("not found" in e.lower() for e in errors)
+
+    def test_create_session_unique_within_same_second(self, vault):
+        s1 = vault.create_session()
+        vault._ensure_vault_dir(s1)
+        s2 = vault.create_session()
+        assert s1 != s2
+
 
 class TestTrashErrorClassification:
     def test_missing_send2trash_reports_install_hint(self, tmp_path, monkeypatch):

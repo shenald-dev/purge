@@ -60,42 +60,30 @@ def main_callback(
     ),
 ):
     if ctx.invoked_subcommand is None:
-        scan(Path("."))
+        _execute_scan(path=Path(".").resolve())
 
 
-@app.command(name="scan")
-def scan(
-    path: Path = typer.Argument(
-        Path("."),
-        help="Target root directory to scan for developer bloat.",
-        exists=True,
-        file_okay=False,
-        dir_okay=True,
-        resolve_path=True,
-    ),
-    node: bool = typer.Option(False, "--node", help="Only scan for Node.js / Web bloat (node_modules, .next, etc.)."),
-    python: bool = typer.Option(False, "--python", help="Only scan for Python bloat (.venv, __pycache__, etc.)."),
-    rust: bool = typer.Option(False, "--rust", help="Only scan for Rust / Cargo bloat (target/)."),
-    stale: float = typer.Option(0.0, "--stale", help="Only flag artifacts untouched for at least N days."),
-    min_size: Optional[str] = typer.Option(None, "--min-size", help="Filter artifacts larger than size (e.g. 50MB, 1GB)."),
-    min_score: float = typer.Option(0.0, "--min-score", help="Filter artifacts with Purge Score >= N (0-100)."),
-    sort: str = typer.Option("size", "--sort", help="Sort artifacts by: size, score, stale, or name."),
-    top: Optional[int] = typer.Option(None, "--top", help="Limit results to top N largest or highest-scoring targets."),
-    git_aware: bool = typer.Option(True, "--git-aware/--no-git-aware", help="Check for uncommitted git changes and commit age."),
-    include_global: bool = typer.Option(False, "--global/--local", help="Include global package manager caches (npm, pip, uv, cargo)."),
-    zombies: bool = typer.Option(True, "--zombies/--no-zombies", help="Check for running zombie dev servers."),
-    disk: bool = typer.Option(False, "--disk", help="Display drive capacity and bloat radar percentage."),
-    port: Optional[int] = typer.Option(None, "--port", "-p", help="Check for processes on a specific port."),
-    format_type: str = typer.Option("terminal", "--format", help="Output format: terminal, json, markdown, csv."),
-    json_output: bool = typer.Option(False, "--json", help="Output machine-readable JSON."),
-    output_file: Optional[Path] = typer.Option(None, "--output", "-o", help="Save report to destination file."),
-    fail_over: Optional[str] = typer.Option(
-        None,
-        "--fail-over",
-        help="Exit with code 2 when total reclaimable size exceeds threshold (e.g. 2GB). CI budget gate.",
-    ),
-):
-    """Scan directory, global caches, and running processes for developer bloat and port hogs."""
+def _execute_scan(
+    path: Path,
+    node: bool = False,
+    python: bool = False,
+    rust: bool = False,
+    stale: float = 0.0,
+    min_size: Optional[str] = None,
+    min_score: float = 0.0,
+    sort: str = "size",
+    top: Optional[int] = None,
+    git_aware: Optional[bool] = None,
+    include_global: bool = False,
+    zombies: bool = True,
+    disk: bool = False,
+    port: Optional[int] = None,
+    format_type: str = "terminal",
+    json_output: bool = False,
+    output_file: Optional[Path] = None,
+    fail_over: Optional[str] = None,
+) -> None:
+    """Shared scan implementation invoked by both `purge` and `purge scan`."""
     config = load_config(path)
 
     categories: Optional[List[str]] = config.categories
@@ -111,7 +99,7 @@ def scan(
     min_size_bytes = parse_size_to_bytes(min_size) if min_size else config.min_size_bytes
     effective_stale = stale if stale > 0.0 else config.min_stale_days
     effective_score = min_score if min_score > 0.0 else config.min_score
-    effective_git = git_aware if git_aware else config.git_aware
+    effective_git = git_aware if git_aware is not None else config.git_aware
     sort_strategy = sort if sort != "size" else config.sort_by
 
     scanner = DiskScanner(
@@ -169,6 +157,61 @@ def scan(
                     f"surpasses threshold {fail_over}. Failing for CI (exit code 2)."
                 )
             raise typer.Exit(2)
+
+
+@app.command(name="scan")
+def scan(
+    path: Path = typer.Argument(
+        Path("."),
+        help="Target root directory to scan for developer bloat.",
+        exists=True,
+        file_okay=False,
+        dir_okay=True,
+        resolve_path=True,
+    ),
+    node: bool = typer.Option(False, "--node", help="Only scan for Node.js / Web bloat (node_modules, .next, etc.)."),
+    python: bool = typer.Option(False, "--python", help="Only scan for Python bloat (.venv, __pycache__, etc.)."),
+    rust: bool = typer.Option(False, "--rust", help="Only scan for Rust / Cargo bloat (target/)."),
+    stale: float = typer.Option(0.0, "--stale", help="Only flag artifacts untouched for at least N days."),
+    min_size: Optional[str] = typer.Option(None, "--min-size", help="Filter artifacts larger than size (e.g. 50MB, 1GB)."),
+    min_score: float = typer.Option(0.0, "--min-score", help="Filter artifacts with Purge Score >= N (0-100)."),
+    sort: str = typer.Option("size", "--sort", help="Sort artifacts by: size, score, stale, or name."),
+    top: Optional[int] = typer.Option(None, "--top", help="Limit results to top N largest or highest-scoring targets."),
+    git_aware: Optional[bool] = typer.Option(None, "--git-aware/--no-git-aware", help="Check for uncommitted git changes and commit age."),
+    include_global: bool = typer.Option(False, "--global/--local", help="Include global package manager caches (npm, pip, uv, cargo)."),
+    zombies: bool = typer.Option(True, "--zombies/--no-zombies", help="Check for running zombie dev servers."),
+    disk: bool = typer.Option(False, "--disk", help="Display drive capacity and bloat radar percentage."),
+    port: Optional[int] = typer.Option(None, "--port", "-p", help="Check for processes on a specific port."),
+    format_type: str = typer.Option("terminal", "--format", help="Output format: terminal, json, markdown, csv."),
+    json_output: bool = typer.Option(False, "--json", help="Output machine-readable JSON."),
+    output_file: Optional[Path] = typer.Option(None, "--output", "-o", help="Save report to destination file."),
+    fail_over: Optional[str] = typer.Option(
+        None,
+        "--fail-over",
+        help="Exit with code 2 when total reclaimable size exceeds threshold (e.g. 2GB). CI budget gate.",
+    ),
+):
+    """Scan directory, global caches, and running processes for developer bloat and port hogs."""
+    _execute_scan(
+        path=path,
+        node=node,
+        python=python,
+        rust=rust,
+        stale=stale,
+        min_size=min_size,
+        min_score=min_score,
+        sort=sort,
+        top=top,
+        git_aware=git_aware,
+        include_global=include_global,
+        zombies=zombies,
+        disk=disk,
+        port=port,
+        format_type=format_type,
+        json_output=json_output,
+        output_file=output_file,
+        fail_over=fail_over,
+    )
 
 
 @app.command(name="clean")
@@ -233,9 +276,10 @@ def clean(
 
     # Auto mode: filter high-scoring items (score >= 65 and safe)
     if auto:
+        auto_threshold = min_score if min_score is not None else 65.0
         target_artifacts = [
             a for a in target_artifacts
-            if getattr(a, "purge_score", 0.0) >= (min_score or 65.0) and not a.has_uncommitted
+            if getattr(a, "purge_score", 0.0) >= auto_threshold and not a.has_uncommitted
         ]
 
     report.artifacts = target_artifacts
@@ -526,7 +570,10 @@ def vault_restore(
     session = vault.get_session(vault_id)
 
     if not session:
-        console.print(f"[bold red]❌ Vault session '{vault_id}' not found.[/]")
+        if json_output:
+            console.print_json(json.dumps({"error": f"Vault session '{vault_id}' not found"}))
+        else:
+            console.print(f"[bold red]❌ Vault session '{vault_id}' not found.[/]")
         raise typer.Exit(1)
 
     if not force and not json_output:
